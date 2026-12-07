@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -19,10 +19,12 @@ applications = [
     }
 ]
 
+
 class JobApplication(BaseModel):
     company: str
     role: str
     status: str
+
 
 @app.get("/")
 def home():
@@ -31,16 +33,26 @@ def home():
         "status": "Backend is running successfully"
     }
 
+
+# GET - Fetch all applications
 @app.get("/applications")
 def get_applications():
     return {
         "applications": applications
     }
 
+
+# POST - Add a new application
 @app.post("/applications")
 def add_application(application: JobApplication):
+
+    new_id = max(
+        [item["id"] for item in applications],
+        default=0
+    ) + 1
+
     new_application = {
-        "id": len(applications) + 1,
+        "id": new_id,
         "company": application.company,
         "role": application.role,
         "status": application.status
@@ -52,3 +64,49 @@ def add_application(application: JobApplication):
         "message": "Application added successfully!",
         "application": new_application
     }
+
+
+# PUT - Update an existing application
+@app.put("/applications/{application_id}")
+def update_application(
+    application_id: int,
+    updated_data: JobApplication
+):
+
+    for application in applications:
+
+        if application["id"] == application_id:
+
+            application["company"] = updated_data.company
+            application["role"] = updated_data.role
+            application["status"] = updated_data.status
+
+            return {
+                "message": "Application updated successfully!",
+                "application": application
+            }
+
+    raise HTTPException(
+        status_code=404,
+        detail="Application not found"
+    )
+
+
+# DELETE - Delete an application
+@app.delete("/applications/{application_id}")
+def delete_application(application_id: int):
+
+    for application in applications:
+
+        if application["id"] == application_id:
+
+            applications.remove(application)
+
+            return {
+                "message": "Application deleted successfully!"
+            }
+
+    raise HTTPException(
+        status_code=404,
+        detail="Application not found"
+    )
