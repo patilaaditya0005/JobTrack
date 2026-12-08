@@ -1,112 +1,112 @@
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
+
+from database import engine, get_db, Base
+from models import JobApplication
 
 app = FastAPI()
 
-applications = [
-    {
-        "id": 1,
-        "company": "Google",
-        "role": "Python Developer",
-        "status": "Applied"
-    },
-    {
-        "id": 2,
-        "company": "Microsoft",
-        "role": "Backend Developer",
-        "status": "Interview"
-    }
-]
+# Create database tables
+Base.metadata.create_all(bind=engine)
 
-
-class JobApplication(BaseModel):
+# Request and response validation
+class ApplicationSchema(BaseModel):
     company: str
     role: str
     status: str
 
+class ApplicationResponse(ApplicationSchema):
+    id: int
 
+    model_config = ConfigDict(from_attributes=True)
+
+# Home API
 @app.get("/")
 def home():
     return {
         "message": "Welcome to JobTrack API!",
-        "status": "Backend is running successfully"
+        "status": "Backend connected to PostgreSQL"
     }
-
 
 # GET - Fetch all applications
 @app.get("/applications")
-def get_applications():
-    return {
-        "applications": applications
-    }
+def get_applications(db: Session = Depends(get_db)):
 
+    applications = db.query(JobApplication).all()
 
-# POST - Add a new application
-@app.post("/applications")
-def add_application(application: JobApplication):
+    return applications
 
-    new_id = max(
-        [item["id"] for item in applications],
-        default=0
-    ) + 1
-
-    new_application = {
-        "id": new_id,
-        "company": application.company,
-        "role": application.role,
-        "status": application.status
-    }
-
-    applications.append(new_application)
-
-    return {
-        "message": "Application added successfully!",
-        "application": new_application
-    }
-
-
-# PUT - Update an existing application
-@app.put("/applications/{application_id}")
-def update_application(
-    application_id: int,
-    updated_data: JobApplication
+# POST - Add application
+@app.post("/applications", response_model=ApplicationResponse)
+def add_application(
+    application: ApplicationSchema,
+    db: Session = Depends(get_db)
 ):
 
-    for application in applications:
-
-        if application["id"] == application_id:
-
-            application["company"] = updated_data.company
-            application["role"] = updated_data.role
-            application["status"] = updated_data.status
-
-            return {
-                "message": "Application updated successfully!",
-                "application": application
-            }
-
-    raise HTTPException(
-        status_code=404,
-        detail="Application not found"
+    new_application = JobApplication(
+        company=application.company,
+        role=application.role,
+        status=application.status
     )
 
+    db.add(new_application)
+    db.commit()
+    db.refresh(new_application)
 
-# DELETE - Delete an application
+    return new_application
+
+# PUT - Update application
+@app.put(
+    "/applications/{application_id}",
+    response_model=ApplicationResponse
+)
+def update_application(
+    application_id: int,
+    updated_data: ApplicationSchema,
+    db: Session = Depends(get_db)
+):
+
+    application = db.query(JobApplication).filter(
+        JobApplication.id == application_id
+    ).first()
+
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found"
+        )
+
+    application.company = updated_data.company
+    application.role = updated_data.role
+    application.status = updated_data.status
+
+    db.commit()
+    db.refresh(application)
+
+    return application
+
+# DELETE - Delete application
 @app.delete("/applications/{application_id}")
-def delete_application(application_id: int):
+def delete_application(
+    application_id: int,
+    db: Session = Depends(get_db)
+):
 
-    for application in applications:
+    application = db.query(JobApplication).filter(
+        JobApplication.id == application_id
+    ).first()
 
-        if application["id"] == application_id:
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found"
+        )
 
-            applications.remove(application)
+    db.delete(application)
+    db.commit()
 
-            return {
-                "message": "Application deleted successfully!"
-            }
-
-    raise HTTPException(
-        status_code=404,
-        detail="Application not found"
-    )
+    return {
+        "message": "Application deleted successfully!"
+    }
