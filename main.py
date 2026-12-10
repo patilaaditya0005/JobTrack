@@ -275,4 +275,5 @@ def delete_application(
 
     return {
         "message": "Application deleted successfully!"
-    }
+    }                                                             
+#updating the previous code
