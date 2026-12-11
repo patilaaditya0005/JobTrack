@@ -1,11 +1,38 @@
 
-from sqlalchemy import String, Integer
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import String, Integer, ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
 
-class JobApplication(Base):
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    email: Mapped[str] = mapped_column(
+        String(255),
+        unique=True,
+        index=True,
+        nullable=False
+    )
+
+    hashed_password: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False
+    )
+
+    applications: Mapped[list["JobApplication"]] = relationship(
+        back_populates="owner",
+        cascade="all, delete-orphan"
+    )
+
+
+class JobApplication(Base):
     __tablename__ = "applications"
 
     id: Mapped[int] = mapped_column(
@@ -29,25 +56,13 @@ class JobApplication(Base):
         nullable=False
     )
 
-# User database model
-class User(Base):
-
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(
+    user_id: Mapped[int] = mapped_column(
         Integer,
-        primary_key=True,
+        ForeignKey("users.id"),
+        nullable=False,
         index=True
     )
 
-    email: Mapped[str] = mapped_column(
-        String(255),
-        unique=True,
-        index=True,
-        nullable=False
-    )
-
-    hashed_password: Mapped[str] = mapped_column(
-        String(255),
-        nullable=False
+    owner: Mapped["User"] = relationship(
+        back_populates="applications"
     )

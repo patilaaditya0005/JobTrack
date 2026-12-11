@@ -17,31 +17,43 @@ from sqlalchemy.orm import Session
 from database import engine, get_db, Base
 from models import JobApplication, User
 
-app = FastAPI()
 
-# Create database tables
+# --------------------------------------------------
+# DATABASE
+# --------------------------------------------------
+
 Base.metadata.create_all(bind=engine)
 
-# JWT settings
+app = FastAPI(title="JobTrack API")
+
+# --------------------------------------------------
+# AUTHENTICATION CONFIGURATION
+# --------------------------------------------------
+
 SECRET_KEY = os.getenv("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY is missing. Check your .env file.")
+
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
+
 ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 )
 
-if not SECRET_KEY:
-    raise ValueError("SECRET_KEY missing in .env file")
-
-# Password hashing
 password_hash = PasswordHash.recommended()
 
-# OAuth2 authentication
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
-# Pydantic schemas
+
+# --------------------------------------------------
+# PYDANTIC SCHEMAS
+# --------------------------------------------------
+
 class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
+
 
 class UserResponse(BaseModel):
     id: int
@@ -49,21 +61,38 @@ class UserResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
 class Token(BaseModel):
     access_token: str
     token_type: str
 
-class ApplicationSchema(BaseModel):
+
+class ApplicationCreate(BaseModel):
     company: str
     role: str
     status: str
 
-class ApplicationResponse(ApplicationSchema):
+
+class ApplicationUpdate(BaseModel):
+    company: str
+    role: str
+    status: str
+
+
+class ApplicationResponse(BaseModel):
     id: int
+    company: str
+    role: str
+    status: str
+    user_id: int
 
     model_config = ConfigDict(from_attributes=True)
 
-# Create JWT token
+
+# --------------------------------------------------
+# JWT TOKEN
+# --------------------------------------------------
+
 def create_access_token(data: dict):
 
     to_encode = data.copy()
@@ -74,23 +103,27 @@ def create_access_token(data: dict):
 
     to_encode.update({"exp": expire})
 
-    token = jwt.encode(
+    encoded_jwt = jwt.encode(
         to_encode,
         SECRET_KEY,
         algorithm=ALGORITHM
     )
 
-    return token
+    return encoded_jwt
 
-# Get current logged-in user
+
+# --------------------------------------------------
+# GET CURRENT USER
+# --------------------------------------------------
+
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
-    db: Annotated[Session, Depends(get_db)]
+    db: Session = Depends(get_db)
 ):
 
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired token",
+        detail="Invalid or expired authentication token",
         headers={"WWW-Authenticate": "Bearer"}
     )
 
@@ -109,35 +142,45 @@ def get_current_user(
     except InvalidTokenError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
 
     if user is None:
         raise credentials_exception
 
     return user
 
-# Home API
+
+# --------------------------------------------------
+# HOME
+# --------------------------------------------------
+
 @app.get("/")
 def home():
 
     return {
         "message": "Welcome to JobTrack API!",
-        "status": "Authentication system enabled"
+        "status": "Backend is running successfully"
     }
 
-# REGISTER API
+
+# --------------------------------------------------
+# REGISTER
+# --------------------------------------------------
+
 @app.post(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED
 )
-def register_user(
-    user_data: UserCreate,
+def register(
+    user: UserCreate,
     db: Session = Depends(get_db)
 ):
 
     existing_user = db.query(User).filter(
-        User.email == user_data.email
+        User.email == user.email
     ).first()
 
     if existing_user:
@@ -146,10 +189,10 @@ def register_user(
             detail="Email already registered"
         )
 
-    hashed_password = password_hash.hash(user_data.password)
+    hashed_password = password_hash.hash(user.password)
 
     new_user = User(
-        email=user_data.email,
+        email=user.email,
         hashed_password=hashed_password
     )
 
@@ -159,9 +202,13 @@ def register_user(
 
     return new_user
 
-# LOGIN API
+
+# --------------------------------------------------
+# LOGIN
+# --------------------------------------------------
+
 @app.post("/login", response_model=Token)
-def login_user(
+def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Session = Depends(get_db)
 ):
@@ -176,7 +223,7 @@ def login_user(
     ):
 
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=401,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"}
         )
@@ -190,31 +237,59 @@ def login_user(
         "token_type": "bearer"
     }
 
-# PROTECTED API - Current user details
+
+# --------------------------------------------------
+# CURRENT USER
+# --------------------------------------------------
+
 @app.get("/me", response_model=UserResponse)
-def get_my_profile(
-    current_user: Annotated[User, Depends(get_current_user)]
+def read_current_user(
+    current_user: User = Depends(get_current_user)
 ):
 
     return current_user
 
-# GET - Fetch applications
-@app.get("/applications")
-def get_applications(db: Session = Depends(get_db)):
 
-    return db.query(JobApplication).all()
+# --------------------------------------------------
+# GET MY APPLICATIONS
+# --------------------------------------------------
 
-# POST - Add application
-@app.post("/applications", response_model=ApplicationResponse)
+@app.get(
+    "/applications",
+    response_model=list[ApplicationResponse]
+)
+def get_applications(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+
+    applications = db.query(JobApplication).filter(
+        JobApplication.user_id == current_user.id
+    ).all()
+
+    return applications
+
+
+# --------------------------------------------------
+# CREATE APPLICATION
+# --------------------------------------------------
+
+@app.post(
+    "/applications",
+    response_model=ApplicationResponse,
+    status_code=status.HTTP_201_CREATED
+)
 def add_application(
-    application: ApplicationSchema,
+    application: ApplicationCreate,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
 
     new_application = JobApplication(
         company=application.company,
         role=application.role,
-        status=application.status
+        status=application.status,
+        user_id=current_user.id
     )
 
     db.add(new_application)
@@ -223,57 +298,68 @@ def add_application(
 
     return new_application
 
-# PUT - Update application
+
+# --------------------------------------------------
+# UPDATE MY APPLICATION
+# --------------------------------------------------
+
 @app.put(
     "/applications/{application_id}",
     response_model=ApplicationResponse
 )
 def update_application(
     application_id: int,
-    updated_data: ApplicationSchema,
+    application: ApplicationUpdate,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
 
-    application = db.query(JobApplication).filter(
-        JobApplication.id == application_id
+    existing_application = db.query(JobApplication).filter(
+        JobApplication.id == application_id,
+        JobApplication.user_id == current_user.id
     ).first()
 
-    if application is None:
+    if existing_application is None:
         raise HTTPException(
             status_code=404,
             detail="Application not found"
         )
 
-    application.company = updated_data.company
-    application.role = updated_data.role
-    application.status = updated_data.status
+    existing_application.company = application.company
+    existing_application.role = application.role
+    existing_application.status = application.status
 
     db.commit()
-    db.refresh(application)
+    db.refresh(existing_application)
 
-    return application
+    return existing_application
 
-# DELETE - Delete application
+
+# --------------------------------------------------
+# DELETE MY APPLICATION
+# --------------------------------------------------
+
 @app.delete("/applications/{application_id}")
 def delete_application(
     application_id: int,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
 
-    application = db.query(JobApplication).filter(
-        JobApplication.id == application_id
+    existing_application = db.query(JobApplication).filter(
+        JobApplication.id == application_id,
+        JobApplication.user_id == current_user.id
     ).first()
 
-    if application is None:
+    if existing_application is None:
         raise HTTPException(
             status_code=404,
             detail="Application not found"
         )
 
-    db.delete(application)
+    db.delete(existing_application)
     db.commit()
 
     return {
-        "message": "Application deleted successfully!"
-    }                                                             
-#updating the previous code
+        "message": "Application deleted successfully"
+    }
