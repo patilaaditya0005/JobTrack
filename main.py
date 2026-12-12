@@ -2,6 +2,7 @@
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
+from typing import Literal
 
 import jwt
 from jwt.exceptions import InvalidTokenError
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 
 from database import engine, get_db, Base
 from models import JobApplication, User
+
+from sqlalchemy.exc import SQLAlchemyError
 
 
 # --------------------------------------------------
@@ -68,15 +71,48 @@ class Token(BaseModel):
 
 
 class ApplicationCreate(BaseModel):
-    company: str
-    role: str
-    status: str
+    company: str = Field(
+        min_length=2,
+        max_length=100,
+        description="Company name"
+    )
+
+    role: str = Field(
+        min_length=2,
+        max_length=100,
+        description="Job role"
+    )
+
+    status: Literal[
+    "Applied",
+    "Interview",
+    "Assessment",
+    "Selected",
+    "Rejected",
+    "Offer"
+]
 
 
 class ApplicationUpdate(BaseModel):
-    company: str
-    role: str
-    status: str
+    company: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    role: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    status: Literal[
+        "Applied",
+        "Interview",
+        "Assessment",
+        "Selected",
+        "Rejected",
+        "Offer"
+    ]
+
 
 
 class ApplicationResponse(BaseModel):
@@ -274,10 +310,11 @@ def get_applications(
 # CREATE APPLICATION
 # --------------------------------------------------
 
+
 @app.post(
     "/applications",
     response_model=ApplicationResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=201
 )
 def add_application(
     application: ApplicationCreate,
@@ -285,19 +322,27 @@ def add_application(
     db: Session = Depends(get_db)
 ):
 
-    new_application = JobApplication(
-        company=application.company,
-        role=application.role,
-        status=application.status,
-        user_id=current_user.id
-    )
+    try:
+        new_application = JobApplication(
+            company=application.company,
+            role=application.role,
+            status=application.status,
+            user_id=current_user.id
+        )
 
-    db.add(new_application)
-    db.commit()
-    db.refresh(new_application)
+        db.add(new_application)
+        db.commit()
+        db.refresh(new_application)
 
-    return new_application
+        return new_application
 
+    except SQLAlchemyError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save application. Please try again."
+        )
 
 # --------------------------------------------------
 # UPDATE MY APPLICATION
@@ -339,6 +384,7 @@ def update_application(
 # DELETE MY APPLICATION
 # --------------------------------------------------
 
+
 @app.delete("/applications/{application_id}")
 def delete_application(
     application_id: int,
@@ -357,9 +403,18 @@ def delete_application(
             detail="Application not found"
         )
 
-    db.delete(existing_application)
-    db.commit()
+    try:
+        db.delete(existing_application)
+        db.commit()
 
-    return {
-        "message": "Application deleted successfully"
-    }
+        return {
+            "message": "Application deleted successfully"
+        }
+
+    except SQLAlchemyError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete application."
+        )
