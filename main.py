@@ -9,6 +9,7 @@ from jwt.exceptions import InvalidTokenError
 
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.middleware.cors import CORSMiddleware
 
 from pydantic import BaseModel, EmailStr, ConfigDict, Field
 
@@ -28,6 +29,16 @@ from sqlalchemy.exc import SQLAlchemyError
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="JobTrack API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # --------------------------------------------------
 # AUTHENTICATION CONFIGURATION
@@ -105,13 +116,13 @@ class ApplicationUpdate(BaseModel):
     )
 
     status: Literal[
-        "Applied",
-        "Interview",
-        "Assessment",
-        "Selected",
-        "Rejected",
-        "Offer"
-    ]
+    "Applied",
+    "Interview",
+    "Assessment",
+    "Selected",
+    "Rejected",
+    "Offer"
+]
 
 
 
