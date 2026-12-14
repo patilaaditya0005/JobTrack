@@ -81,6 +81,7 @@ button {
   border-radius: 8px;
   font-weight: bold;
   cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 button:hover {
@@ -201,6 +202,7 @@ button:disabled {
 
 .table-wrapper {
   overflow-x: auto;
+  border-radius: 8px;
 }
 
 table {
@@ -218,6 +220,7 @@ td {
 th {
   color: #c5ff68;
   font-size: 13px;
+  white-space: nowrap;
 }
 
 td {
@@ -225,11 +228,13 @@ td {
 }
 
 .status {
+  display: inline-block;
   background: #263421;
   color: #c5ff68;
   padding: 6px 10px;
   border-radius: 20px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .section-heading {
@@ -242,6 +247,87 @@ td {
 .refresh-button {
   padding: 9px 14px;
 }
+
+/* Search and Filter */
+
+.filter-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+
+.filter-section input,
+.filter-section select {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  padding: 12px 14px;
+  background: #090a0c;
+  border: 1px solid #343a40;
+  border-radius: 8px;
+  color: #f5f5f5;
+}
+
+.filter-section input::placeholder {
+  color: #777f89;
+}
+
+.filter-section input:focus,
+.filter-section select:focus {
+  border-color: #c5ff68;
+  outline: none;
+}
+
+/* Edit and Delete Buttons */
+
+.action-buttons {
+  white-space: nowrap;
+}
+
+.action-buttons button {
+  padding: 8px 12px;
+  margin: 3px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.action-buttons button:first-child {
+  background: #c5ff68;
+  color: #090a0c;
+}
+
+.action-buttons button:last-child {
+  background: #3a2020;
+  color: #ff9999;
+}
+
+.action-buttons button:hover {
+  opacity: 0.8;
+}
+
+/* Table Hover */
+
+tbody tr:hover {
+  background: #171b20;
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Empty State */
+
+.empty-state {
+  text-align: center;
+  color: #9ca3af;
+  padding: 25px;
+}
+
+/* Responsive Design */
 
 @media (max-width: 750px) {
   .stats {
@@ -258,5 +344,45 @@ td {
 
   .auth-card {
     padding: 24px;
+  }
+
+  .filter-section {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-section input,
+  .filter-section select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .dashboard {
+    padding: 24px 15px;
+  }
+
+  .action-buttons button {
+    margin: 3px 2px;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar h1 {
+    font-size: 25px;
+  }
+
+  .auth-card {
+    padding: 20px;
+  }
+
+  th,
+  td {
+    padding: 11px;
+    font-size: 13px;
   }
 }

@@ -21,7 +21,11 @@ function App() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Load applications whenever the login token changes
+  // Search and filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterStatus, setFilterStatus] = useState("All");
+
+  // Load applications whenever login token changes
   useEffect(() => {
     if (token) {
       loadApplications(token);
@@ -128,8 +132,10 @@ function App() {
     } catch (error) {
       setMessage(error.message);
 
-      if (error.message.includes("authentication") ||
-          error.message.includes("token")) {
+      if (
+        error.message.includes("authentication") ||
+        error.message.includes("token")
+      ) {
         handleLogout();
       }
     }
@@ -173,6 +179,122 @@ function App() {
     }
   }
 
+  // Edit application
+  async function handleEditApplication(app) {
+    const updatedCompany = window.prompt(
+      "Enter company name:",
+      app.company
+    );
+
+    if (updatedCompany === null) return;
+
+    const updatedRole = window.prompt(
+      "Enter job role:",
+      app.role
+    );
+
+    if (updatedRole === null) return;
+
+    const updatedStatus = window.prompt(
+      "Enter status (Applied, Interview, Assessment, Selected, Rejected, Offer):",
+      app.status
+    );
+
+    if (updatedStatus === null) return;
+
+    const validStatuses = [
+      "Applied",
+      "Interview",
+      "Assessment",
+      "Selected",
+      "Rejected",
+      "Offer",
+    ];
+
+    if (
+      updatedCompany.trim().length < 2 ||
+      updatedCompany.trim().length > 100 ||
+      updatedRole.trim().length < 2 ||
+      updatedRole.trim().length > 100 ||
+      !validStatuses.includes(updatedStatus.trim())
+    ) {
+      setMessage("Please enter valid application details.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/applications/${app.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            company: updatedCompany.trim(),
+            role: updatedRole.trim(),
+            status: updatedStatus.trim(),
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await getErrorMessage(response));
+      }
+
+      setMessage("Application updated successfully!");
+      await loadApplications();
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  // Delete application
+  async function handleDeleteApplication(applicationId) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this application?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/applications/${applicationId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await getErrorMessage(response));
+      }
+
+      setMessage("Application deleted successfully!");
+
+      await loadApplications();
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  // Search and filter applications
+  const filteredApplications = applications.filter((app) => {
+    const search = searchTerm.trim().toLowerCase();
+
+    const matchesSearch =
+      app.company.toLowerCase().includes(search) ||
+      app.role.toLowerCase().includes(search);
+
+    const matchesStatus =
+      filterStatus === "All" || app.status === filterStatus;
+
+    return matchesSearch && matchesStatus;
+  });
+
   // Logout
   function handleLogout() {
     localStorage.removeItem("jobtrack_token");
@@ -187,6 +309,7 @@ function App() {
       <main className="auth-page">
         <div className="auth-card">
           <h1>JobTrack</h1>
+
           <p className="subtitle">
             Track your job applications in one place.
           </p>
@@ -260,14 +383,18 @@ function App() {
         <div className="stat-card">
           <h3>Interviews</h3>
           <p>
-            {applications.filter((app) => app.status === "Interview").length}
+            {applications.filter(
+              (app) => app.status === "Interview"
+            ).length}
           </p>
         </div>
 
         <div className="stat-card">
           <h3>Selected</h3>
           <p>
-            {applications.filter((app) => app.status === "Selected").length}
+            {applications.filter(
+              (app) => app.status === "Selected"
+            ).length}
           </p>
         </div>
       </section>
@@ -275,7 +402,10 @@ function App() {
       <section className="panel">
         <h2>Add New Application</h2>
 
-        <form onSubmit={handleAddApplication} className="application-form">
+        <form
+          onSubmit={handleAddApplication}
+          className="application-form"
+        >
           <input
             type="text"
             placeholder="Company name"
@@ -326,8 +456,33 @@ function App() {
           </button>
         </div>
 
+        {/* Search and Filter */}
+        <div className="filter-section">
+          <input
+            type="text"
+            placeholder="Search by company or role..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="All">All Statuses</option>
+            <option value="Applied">Applied</option>
+            <option value="Interview">Interview</option>
+            <option value="Assessment">Assessment</option>
+            <option value="Selected">Selected</option>
+            <option value="Rejected">Rejected</option>
+            <option value="Offer">Offer</option>
+          </select>
+        </div>
+
         {applications.length === 0 ? (
           <p>No applications found. Add your first application!</p>
+        ) : filteredApplications.length === 0 ? (
+          <p>No applications match your search or selected status.</p>
         ) : (
           <div className="table-wrapper">
             <table>
@@ -337,11 +492,12 @@ function App() {
                   <th>Company</th>
                   <th>Role</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
 
               <tbody>
-                {applications.map((app) => (
+                {filteredApplications.map((app) => (
                   <tr key={app.id}>
                     <td>{app.id}</td>
                     <td>{app.company}</td>
@@ -350,6 +506,22 @@ function App() {
                       <span className="status">
                         {app.status}
                       </span>
+                    </td>
+
+                    <td className="action-buttons">
+                      <button
+                        type="button"
+                        onClick={() => handleEditApplication(app)}
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteApplication(app.id)}
+                      >
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
