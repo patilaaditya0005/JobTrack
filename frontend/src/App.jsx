@@ -538,4 +538,7 @@ export default App;
 
 
 
-{/*Updating the code */}
+{/*IMPROVING THE FRONTEND */}
+
+
+
