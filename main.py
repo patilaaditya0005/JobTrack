@@ -428,4 +428,7 @@ def delete_application(
         raise HTTPException(
             status_code=500,
             detail="Unable to delete application."
-        )
+        )  
+        
+        
+        #Updating the code with new code for better understanding                                                                                                                                                                                                  
